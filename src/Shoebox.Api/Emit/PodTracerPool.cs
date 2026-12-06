@@ -35,11 +35,24 @@ public sealed class PodTracerPool : IDisposable
 
     private sealed record PodEmitter(ActivitySource Source, TracerProvider Provider);
     private readonly OtlpTarget? _target;
+    private readonly MessagingMeters? _meters;
 
-    public PodTracerPool(OtlpTarget? target) => _target = target;
+    /// <param name="target">Where traces export, or null to export nowhere.</param>
+    /// <param name="meters">
+    /// The messaging metrics each pod's spans feed, or null for traces only. Owned by the
+    /// pool from here on: disposing the pool disposes them.
+    /// </param>
+    public PodTracerPool(OtlpTarget? target, MessagingMeters? meters = null)
+    {
+        _target = target;
+        _meters = meters;
+    }
 
     /// <summary>Where this instance exports, or null when it is not configured to.</summary>
     public OtlpTarget? Target => _target;
+
+    /// <summary>The messaging metrics this pool feeds, or null for traces only.</summary>
+    public MessagingMeters? Meters => _meters;
 
     /// <summary>
     /// Returns the ActivitySource for one pod, creating its provider on first use.
@@ -139,6 +152,15 @@ public sealed class PodTracerPool : IDisposable
             .SetSampler(new DeclaredFullSampler())
             .AddSource(sourceName);
 
+        // The messaging metrics are derived from this pod's finished spans, and kept per
+        // service rather than per pod (see MessagingMeters). The service takes a metrics
+        // slot on its first message, not here, so one that never touches a queue spends
+        // none; past the cap a pod emits traces only.
+        if (_meters is not null)
+        {
+            builder.AddProcessor(new MessagingMetricsProcessor(_meters, serviceName));
+        }
+
         // Vendor neutral by construction. Endpoint and headers are the standard OTLP
         // ones, resolved from configuration the way Snowglobe resolves its flags, so
         // pointing this at Jaeger, Tempo, Grafana, SigNoz, a Collector or anything
@@ -161,6 +183,20 @@ public sealed class PodTracerPool : IDisposable
         // provider nothing will dispose.
         _disposed = true;
 
+        try
+        {
+            DisposePods();
+        }
+        finally
+        {
+            // After the tracer providers, whose last spans feed these on the way out,
+            // and whatever they threw.
+            _meters?.Dispose();
+        }
+    }
+
+    private void DisposePods()
+    {
         // Providers first, so each flushes what its source emitted, then the sources.
         foreach (var pod in _pods.Values.Where(p => p.IsValueCreated))
         {

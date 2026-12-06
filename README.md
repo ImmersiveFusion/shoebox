@@ -300,6 +300,10 @@ knowing the other.
 |---|---|---|
 | `Otlp:Endpoint` | `Otlp__Endpoint` | Where to export. A URL, or a bare `host:port`, which is assumed to be TLS |
 | `Otlp:Headers` | `Otlp__Headers` | `key=value` pairs, comma-separated |
+| `Otlp:Metrics` | `Otlp__Metrics` | `false`, `0`, `off` or `no` turns the messaging metrics off. On by default whenever an endpoint is set |
+| `Otlp:MetricsMaxServices` | `Otlp__MetricsMaxServices` | Services that get messaging metrics. Default 32 |
+| `Otlp:MetricsCardinalityLimit` | `Otlp__MetricsCardinalityLimit` | Attribute sets kept per metric per service. Default 20 |
+| `Otlp:MetricsReservedServices` | `Otlp__MetricsReservedServices` | Comma-separated services always given metrics, past the cap: the instance's own demo |
 
 When those are empty the standard OpenTelemetry variables are read instead, so an
 environment already configured for OTel needs nothing Shoebox-specific:
@@ -314,6 +318,41 @@ go anywhere, and the UI says so, because a person seeing no traces needs to tell
 unset endpoint from a broken diagram. What is *not* supported is a broken endpoint:
 a malformed `Otlp:Endpoint` refuses to start rather than exporting nowhere quietly
 for the life of the deployment.
+
+**Messaging metrics ride along.** Alongside the traces, every service that sends or
+consumes a message exports the OpenTelemetry messaging client metrics to the same
+endpoint: `messaging.client.sent.messages`, `messaging.client.consumed.messages` and
+`messaging.process.duration` (seconds, semconv buckets). They carry
+`messaging.system`, `messaging.operation.name`, `messaging.destination.name`,
+`error.type` on a failed span, and on the consumer side `messaging.consumer.group.name`,
+the consuming service. Over gRPC the endpoint is used as it is; over http/protobuf the
+path becomes `/v1/metrics`, and `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` overrides both.
+Each service exports every 15 seconds, cumulatively.
+
+They are derived from the spans, so they agree with them: a publish is one sent message
+and a consumer span is one delivery. Sent above consumed is exactly the messages whose
+consumer did not run: a phantom or broken consumer, a queue with nothing drawn behind
+it, and also a consumer the run did not reach: a span budget or depth cut, or a service
+already on the causal path, which a real system would see as a second message that this
+run does not model. The trace shows the same gap. A queue with two consumers delivers each message to both,
+as a topic does, so compare sent with one consumer group's consumed; summing consumed
+across groups counts the fan-out twice. Services export on their own timers, so for up
+to an interval after a run, one side can lead the other.
+
+The series belong to the instance, not to a visitor: they are per service name and
+destination, cumulative for the life of the process, and two diagrams that use the same
+names add up. They carry no `service.instance.id`, because replicas would multiply them.
+Diagrams come from anyone, so two caps bound what they can mint. At most
+`Otlp:MetricsMaxServices` services (default 32) get metrics, each taking its slot on its
+first message and keeping it until restart; any more still trace, and
+`GET /otlp/status` counts the refusals (per pod that asked). An operator keeps the
+instance's own demo safe from a stranger filling the cap first by listing its services in
+`Otlp:MetricsReservedServices`, which are admitted past it. Each instrument keeps at most
+`Otlp:MetricsCardinalityLimit` attribute sets per service (default 20), past which the
+SDK folds new ones into a single overflow series. Worst case at the defaults is
+32 x (21 + 21 + 21 x 17) = 12,768 series, counting each histogram's 17, plus the same
+again for each reserved service; a typical demo diagram makes tens. That is arithmetic,
+not yet measured against a live endpoint.
 
 **A visitor has no say in this and needs none.** Nothing about a run carries a
 destination, so a request cannot redirect telemetry. Whoever is looking at a
