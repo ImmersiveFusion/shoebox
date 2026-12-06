@@ -214,7 +214,15 @@ if (otlpConfigError is not null)
 // The pool is a singleton because a TracerProvider owns an exporter and a batch
 // queue. Snowglobe runs this same pattern at 28 services and 59 pods, so the cost
 // of many providers is settled by evidence rather than argument.
-builder.Services.AddSingleton(new PodTracerPool(otlpTarget));
+//
+// The messaging metrics ride the same target, on by default so a grid fed by Shoebox
+// fills its messaging charts; Otlp:Metrics=false turns them off. No target, no metrics.
+//
+// Registered through a factory so the container owns it and disposes it on shutdown:
+// that is what flushes the last interval of spans and metrics on a redeploy. A
+// singleton registered as an instance is never disposed by the container.
+var messagingMeters = MessagingMetricsSettings.Create(builder.Configuration, otlpTarget);
+builder.Services.AddSingleton(_ => new PodTracerPool(otlpTarget, messagingMeters));
 builder.Services.AddSingleton<TopologyRunner>();
 
 builder.Services.AddSpaStaticFiles(configuration =>
@@ -337,6 +345,9 @@ app.MapGet("/otlp/status", (PodTracerPool pool) => Results.Ok(new
 {
     configured = pool.Target is not null,
     endpoint = pool.Target?.Endpoint.ToString(),
+    metrics = pool.Meters is { } m
+        ? new { enabled = true, services = m.ServiceCount, maxServices = m.MaxServices, refused = m.Refused, cardinalityLimit = m.CardinalityLimit }
+        : new { enabled = false, services = 0, maxServices = 0, refused = 0, cardinalityLimit = 0 },
     hint = "set Otlp:Endpoint, or OTEL_EXPORTER_OTLP_ENDPOINT, to any OTLP backend: Jaeger, Tempo, Grafana, SigNoz, or a Collector",
 })).WithName("OtlpStatus");
 

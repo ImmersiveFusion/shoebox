@@ -349,6 +349,13 @@ letting someone hunt for traces that were never exported. `configured: true` doe
 mean the backend accepted anything: export is best effort and a run will not fail
 because the far end refused it. Check for the trace id.
 
+Alongside the traces, services that send or consume messages export the OpenTelemetry
+messaging metrics (sent, consumed, processing time), every 15 seconds. They belong to
+the instance, not to your run: per service name and queue, cumulative, and added to by
+anyone using the same names. `metrics` in the status says whether they are on and how
+many services have them. Sent above consumed for a consumer group is messages that
+consumer never got; with two consumers on one queue, compare per group.
+
 ## Rules for you specifically
 
 1. **Hold the diagram as state and mutate it.** Keep the current diagram in a
