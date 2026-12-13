@@ -81,6 +81,37 @@ A call between two services is two spans.
 Both also carry `shoebox.id`, `service.instance.id` and `shoebox.pod.kind`. Every span
 declares 100% sampling in its trace state (`ot=th:0`).
 
+### Database call attributes
+
+A call into a datastore is a CLIENT span on the caller named `SELECT {db.collection.name}`.
+
+| Attribute | Value |
+|---|---|
+| `db.system.name` | `microsoft.sql_server` if the label says SQL Server, else `postgresql` |
+| `db.namespace` | the datastore's `service.name` |
+| `db.collection.name` | `dbo.{Entity}` (SQL Server) or `{entity}` in snake case (PostgreSQL), from the caller's name |
+| `db.operation.name` | `SELECT` |
+| `db.query.text` | the statement, changed to match the failure when the call is broken |
+| `server.address` | the datastore's `service.name` |
+| `server.port` | `1433` (SQL Server) or `5432` (PostgreSQL) |
+| `db.response.status_code` | the error number, when the failure reason is one of the four below |
+
+A broken call also sets the span status to error and adds an `exception` event with
+the driver's exception type (`Microsoft.Data.SqlClient.SqlException` or
+`Npgsql.PostgresException`), message and stack trace. The failure reason on the edge
+label picks the error:
+
+| Reason contains | SQL Server | PostgreSQL |
+|---|---|---|
+| `column` | `207` Invalid column name | `42703` column does not exist |
+| `table`, `object` or `relation` | `208` Invalid object name | `42P01` relation does not exist |
+| `syntax` | `102` Incorrect syntax near '=' | `42601` syntax error at or near "=" |
+| `zero` | `8134` Divide by zero error encountered | `22012` division by zero |
+| anything else | the reason as the message, no error number | the reason as the message, no error number |
+
+A name in single quotes (`broken: wrong column 'Discount'`) is the column or table the
+statement gets wrong; without one, the column is `Discount`.
+
 ## HTTP API
 
 All bodies are JSON. The API listens on `http://localhost:5168` when run with the

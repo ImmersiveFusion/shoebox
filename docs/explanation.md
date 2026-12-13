@@ -38,22 +38,17 @@ flowchart LR
   api[Orders API] -->|broken: wrong column 'Discount'| db[(SQL Server)]
 ```
 
-The `SELECT dbo.Orders` client span is `ERROR` with `db.system.name`
-`microsoft.sql_server`, `db.query.text`
-`SELECT Id, Status, Total, Discount FROM dbo.Orders WHERE Id = @Id`,
-`db.response.status_code` `207`, and an `exception` event carrying a
-`Microsoft.Data.SqlClient.SqlException` with the message
-`Invalid column name 'Discount'.` and a stack trace, plus `server.address`
-`sql-server` and `server.port` `1433` (5432 for PostgreSQL). Every synchronous span
-above it, up to the entry point, fails with the same message; the error stops at a
-queue, because a publish succeeded once the broker took the message. A run's
-`failedSpanCount` counts failed edges, not red spans, so this one reports 1 while
-two spans are red. Leave out the quoted name and the column is
-`Discount`. `wrong table`, `syntax error` and `division by zero` get their own
-error numbers and statements, a label that does not say SQL Server gets the
-PostgreSQL equivalents (`42703: column "discount" does not exist`), and any other
-reason fails with the reason as the message. A healthy call to the same database
-carries the statement it ran and stays green.
+The client span for that call is an error carrying the statement, the driver's
+exception type and message (`Invalid column name 'Discount'.`) and a stack trace, as
+a real SQL Server client would report it. The full attribute list, and how the other
+failure reasons map, is in the reference under
+[Database call attributes](reference.md#database-call-attributes).
+
+Every synchronous span above it, up to the entry point, fails with the same message;
+the error stops at a queue, because a publish succeeded once the broker took the
+message. A run's `failedSpanCount` counts failed edges, not red spans, so this one
+reports 1 while two spans are red: it counts causes, which is what a person fixes. A
+healthy call to the same database carries the statement it ran and stays green.
 
 ## A phantom is a dead consumer
 
@@ -99,9 +94,7 @@ Pods are named the way a Kubernetes Deployment names them,
 `{service}-{templateHash}-{suffix}`, for example `orders-api-9fgkfp96z4-bh4ks`.
 The template hash is 10 characters and the suffix 5, both from the alphabet
 Kubernetes uses for generated names, and both derived from SHA-256, so the same
-diagram and run index name the same pods on every machine. This replaced the old
-`{service}-{n}` ids, so a backend that saw a diagram before the change sees new
-pod names for it now.
+diagram and run index name the same pods on every machine.
 
 Names are stable within a revision: `x3` to `x5` keeps the first three pods' names
 and adds two, and going back drops those two again, as a scale-out and scale-in
@@ -166,7 +159,10 @@ is not a rename but a merge: two addresses under one `service.name`.
 An address alone does not make two names one service: a shared ingress or a reused
 host would merge things that are different. So a rename is usually recognised by
 several things together, among them that the same callers moved from the old name to
-the new one. A relabel alone does not change `service.version`.
+the new one. That is why the entry point cannot show a rename: it has no callers to
+compare. Nor can a service reached only through a queue, because it answers with a
+CONSUMER span, which has no address. A relabel alone does not change
+`service.version`.
 
 Datastores, caches, third parties and queues are named by their labels, and a call
 that fails outright (`broken`) is emitted with no address.
@@ -199,8 +195,8 @@ anyway.
 
 There is a 500-span budget behind all of this, and it is a backstop rather than the
 mechanism: path enumeration is factorial in the worst case, so a pathological mesh
-can still be stopped. An honest diagram never reaches it. The Azure reference
-architecture that first exposed all of this comes out at 57 spans.
+can still be stopped. An honest diagram never reaches it: a pasted Azure reference
+architecture comes out at 57 spans.
 
 A run cut by the budget, or by the depth limit of 32 calls, is cut at whole steps. A
 call between services is emitted with both its spans or not at all, and so is a
@@ -282,9 +278,8 @@ tighter budget that did not move when the run rate rose. The two guard different
 things: a run costs emission, a mint costs nothing and is only limited because it is
 the way around the run limit.
 
-These numbers are priced against emission. A run used to be unbounded (one was
-measured at 23,428 spans), which made the rate limits the only ceiling on what the
-shared backend received. A run is now capped at 500 spans. A shipped example emits 6 to
+These numbers are priced against emission. With a run capped at 500 spans, the rate
+limits bound what one address can send to the shared backend. A shipped example emits 6 to
 9, and the Azure reference architecture 57, since a call between services is two spans.
 Twelve a minute is one run every five seconds, the fastest timed firing goes, and the
 address layer holds the same twelve so extra shoeboxes buy a bigger burst and nothing
@@ -311,20 +306,16 @@ sustainable.
 Models write Mermaid fluently, so the instructions they need are served rather than
 assumed, at [`/llms.txt`](https://shoebox.deepcube.ai/llms.txt).
 
-Writing those instructions found a real hole. A model writes far more Mermaid than the
-parser used to read, and everything outside the subset became a note **while the run
-still returned 200 with a trace id**: a green trace for a system nobody drew, which is
-worse than a parse failure because a parse failure is visible. A real Azure reference
-architecture, pasted unedited, came through as 6 of its 11 edges with 18 ignored lines
-and its service names carrying the `n` from a `\n` escape.
-
-The parser now reads chains, dotted, thick and inline-labelled arrows and undirected
-links, and the same diagram comes through as 12 of 12. Lines that have no counterpart
+A model writes far more Mermaid than a minimal parser reads, and a line the parser
+skips becomes a note **while the run still returns 200 with a trace id**: a green
+trace for a system nobody drew, which is worse than a parse failure because a parse
+failure is visible. So the parser reads chains, dotted, thick and inline-labelled
+arrows and undirected links, the forms models actually write. Lines that have no counterpart
 in a trace (`subgraph`, `end`, `direction`, `style`) are skipped in silence. Two
 judgements are reported rather than assumed: an undirected link is read left to right
 *and says so in the notes*, and an edge pointing at a subgraph becomes a service *and
 says so*. A line is all or nothing, because half a parsed line is how a diagram
 silently becomes a different one.
 
-`POST /topology/parse` is free, emits nothing, and is still the thing to call before
-firing anything you did not write yourself.
+`POST /topology/parse` emits nothing and has its own, more generous rate limit, so it
+is the cheap way to see how a diagram will be read before a run emits anything.

@@ -20,7 +20,7 @@ you write anything.
 
 You need:
 
-- the **.NET 10 SDK**;
+- the **.NET 10 SDK**, from [dotnet.microsoft.com/download](https://dotnet.microsoft.com/download);
 - **Node.js 22.22.3 or later on the 22 line, 24.15.0 or later on the 24 line, or 26 and
   later**, the range the Angular 22 CLI accepts. CI uses Node 22.
 
