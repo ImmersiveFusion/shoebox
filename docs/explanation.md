@@ -218,8 +218,7 @@ before you paste a real destination in and go looking for it in your backend.
 Each simulated pod gets its own `TracerProvider` with a Resource carrying
 `service.name`, `service.version` and `service.instance.id`, and its own
 `ActivitySource`. That is the same pattern
-[Snowglobe](https://github.com/ImmersiveFusion/snowglobe) runs at 28 services and
-59 pods, so the shape of the output is proven rather than invented here.
+[Snowglobe](https://github.com/ImmersiveFusion/snowglobe) runs at up to 28 services, so the shape of the output is proven rather than invented here.
 
 ## Where the telemetry goes
 
