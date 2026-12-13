@@ -16,7 +16,10 @@ ready-made system that emits continuously without drawing anything, use
 It is fully synthetic: no database, no cache and no real infrastructure behind it. The
 diagram is the whole state.
 
-![The Shoebox editor: example scenarios across the top, a Mermaid diagram on the left, the rendered system on the right with one broken call to a queue, and the result of run 3 below it with 6 spans, 1 failed, and a trace id](.img/screenshot.png)
+![The Shoebox editor with a diagram that has one broken call; run 3 shows 1 failed of 6 spans](.img/screenshot.png)
+
+*Taken on an instance with an export endpoint set. A local copy with no endpoint says
+"No OTLP endpoint configured" in the same place.*
 
 <a id="running-it"></a>
 
@@ -27,11 +30,13 @@ Windows, Git Bash or WSL).
 
 ### Prerequisites
 
-- **.NET 10 SDK.** The API targets `net10.0`.
+- **.NET 10 SDK**, from [dotnet.microsoft.com/download](https://dotnet.microsoft.com/download).
+  The API targets `net10.0`. Check with `dotnet --list-sdks`: one line should start
+  with `10.`.
 - **Node.js 22.22.3 or later on the 22 line, 24.15.0 or later on the 24 line, or 26 and
-  later.** This is the range the Angular 22 CLI accepts. On an older version `npm start`
-  fails with a message that does not look like a version problem, while `npm ci` only
-  warns.
+  later.** This is the range the Angular 22 CLI accepts. Check with `node --version`.
+  On an older version `npm ci` only warns about an unsupported engine, and `npm start`
+  then fails, so if `npm start` fails, check the version first.
 - **git.**
 
 Nothing else: no database, no Redis, no containers, no account.
@@ -85,6 +90,7 @@ fires one request through a diagram whose database call is broken:
 ```bash
 BASE=http://localhost:5168
 ID=$(curl -s -X POST "$BASE/shoebox" | sed -E 's/.*"shoeboxId":"([^"]+)".*/\1/')
+[ -n "$ID" ] || echo "No shoebox id: is the API from step 2 running on $BASE?"
 curl -s -X POST "$BASE/run?shoeboxId=$ID" \
   -H "Content-Type: application/json" \
   -d '{"diagram":"flowchart LR\n  api[Orders API] -->|broken: wrong table| db[(SQL Server)]","runIndex":1}'
@@ -92,8 +98,9 @@ echo
 ```
 
 You should see one line of JSON containing `"failedSpanCount":1` and a `"traceId"`. The
-same calls work against `https://shoebox.deepcube.ai`, which exports to a shared, public
-backend, so use made-up service names there.
+same calls work against `https://shoebox.deepcube.ai`. That instance sends every
+visitor's runs to the one backend its operators chose, so use made-up service names
+there.
 
 ## Documentation
 
@@ -110,7 +117,7 @@ backend, so use made-up service names there.
 
 | Project | What it is |
 |---|---|
-| **[Snowglobe](https://github.com/ImmersiveFusion/snowglobe)** | The sealed world, pre-made. One binary generating a 28-service system emitting logs, traces and metrics, with failures injected on purpose. You shake it. |
+| **[Snowglobe](https://github.com/ImmersiveFusion/snowglobe)** | The sealed world, pre-made. One binary generating a system of up to 28 services emitting logs, traces and metrics, with failures injected on purpose. You shake it. |
 | **Shoebox** | The world you build. Start from a template, change it, fire one request, look. You reach in and rearrange it. |
 | **[sos-beacon](https://github.com/ImmersiveFusion/sos-beacon)** | Listens to the **real** world. Not a miniature. |
 
@@ -123,8 +130,8 @@ Live at [shoebox.deepcube.ai](https://shoebox.deepcube.ai).
 [chaos.deepcube.ai](https://chaos.deepcube.ai/) points at the same deployment.
 
 Continuous integration (`.github/workflows/ci.yml`) builds and tests the API and the
-editor on every pull request and every push to `main`. Deploys run from a release
-pipeline outside this repository, which is why there is no Dockerfile here.
+editor on every pull request and every push to `main`. This repository has no
+Dockerfile; the hosted instance is deployed by a release pipeline kept outside it.
 
 ## Contributing
 

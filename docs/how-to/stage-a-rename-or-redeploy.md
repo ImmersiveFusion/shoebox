@@ -7,8 +7,7 @@ redeploys and is renamed. Why each step produces the telemetry it does is explai
 Before you start:
 
 - Point Shoebox at the backend you are testing (see
-  [Send Shoebox telemetry to your own backend](send-telemetry-to-your-backend.md)), or
-  use the hosted instance at [shoebox.deepcube.ai](https://shoebox.deepcube.ai).
+  [Send Shoebox telemetry to your own backend](send-telemetry-to-your-backend.md)).
 - Keep the same shoebox for the whole staging. A new shoebox is a new namespace, so
   every host changes with it.
 - Fire from one browser tab, using **Keep firing** at a steady pace of every 5 to 10
@@ -36,9 +35,9 @@ your backend to show it.
 
 ## Rename
 
-Rename a service that something calls. The entry point has no callers to compare, and
-a service reached only through a queue answers with a CONSUMER span, which has no
-address, so neither can read as a rename.
+Rename a service that something calls directly. The entry point, and a service reached
+only through a queue, cannot read as a rename; the reason is in
+[A relabel is a rename](../explanation.md#a-relabel-is-a-rename).
 
 1. Start firing this diagram:
 
