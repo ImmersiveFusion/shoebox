@@ -7,6 +7,12 @@ backend sees from the same diagram; dates are those of the tagged commits.
 
 ## Unreleased
 
+### Changed
+
+- `/run` and `/topology/parse` refuse an oversized diagram with a 400 whose `error`
+  message names the limit: over 16 KB of UTF-8, over 100 nodes, or over 300 edges. Before
+  this, such a diagram was accepted and parsed in full, however large.
+
 ### Documentation
 
 - The README is now a landing page: what Shoebox is and when to use it, a quick start,
