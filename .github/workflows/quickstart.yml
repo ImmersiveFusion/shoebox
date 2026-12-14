@@ -1,0 +1,172 @@
+name: Quick start
+
+# Runs the README quick start the way a reader would, on a clean GitHub runner,
+# and checks that each step shows what the README says it shows. Also captures
+# editor screenshots that can replace the README's image.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# No secrets, and nothing is sent to any deepcube.ai host. The README's quick
+# start sets no OTLP endpoint, so the API exports nothing; the editor script
+# blocks and fails on any request to a deepcube.ai host.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quickstart-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quickstart:
+    name: README quick start
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # README step 1 is `git clone` and `cd shoebox`. The checkout is the same
+      # tree, and the job runs from its root.
+      - name: 'Step 1: get the code'
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # The lowest version the README allows on the 22 line, so the job fails if
+      # the stated floor stops working.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+          cache: npm
+          cache-dependency-path: src/Shoebox.Spa/package-lock.json
+
+      - name: 'Prerequisites: check the versions the README asks for'
+        run: |
+          dotnet --list-sdks
+          dotnet --list-sdks | grep -q '^10\.' \
+            || { echo "README prerequisites: no .NET 10 SDK line in dotnet --list-sdks"; exit 1; }
+          node --version
+          node -e '
+            const [maj, min, pat] = process.versions.node.split(".").map(Number);
+            const ok = (maj === 22 && (min > 22 || (min === 22 && pat >= 3)))
+                    || (maj === 24 && (min > 15 || (min === 15 && pat >= 0)))
+                    || maj >= 26;
+            if (!ok) { console.error("README prerequisites: Node " + process.versions.node + " is outside the stated range"); process.exit(1); }'
+
+      # Interactive in the README ("Leave it running"). Here it runs in the
+      # background, with its output in a log, and the job waits for the line the
+      # README promises.
+      - name: 'Step 2: start the API'
+        run: |
+          nohup dotnet run --project src/Shoebox.Api > "$RUNNER_TEMP/api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/api.pid"
+          deadline=$((SECONDS + 300))
+          until grep -qF 'Now listening on: http://localhost:5168' "$RUNNER_TEMP/api.log"; do
+            if ! kill -0 "$(cat "$RUNNER_TEMP/api.pid")" 2>/dev/null; then
+              cat "$RUNNER_TEMP/api.log"
+              echo "README step 2: the API exited before printing 'Now listening on: http://localhost:5168'"
+              exit 1
+            fi
+            if [ $SECONDS -ge $deadline ]; then
+              cat "$RUNNER_TEMP/api.log"
+              echo "README step 2: no 'Now listening on: http://localhost:5168' within 5 minutes"
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "README step 2: OK"
+
+      # Same as step 2: the README runs `npm start` in a second terminal; here it
+      # runs in the background and the job waits for the address the README shows.
+      - name: 'Step 3: start the editor'
+        run: |
+          npm --prefix src/Shoebox.Spa ci
+          nohup npm --prefix src/Shoebox.Spa start > "$RUNNER_TEMP/spa.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/spa.pid"
+          deadline=$((SECONDS + 300))
+          until sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/spa.log" | grep -qF 'http://localhost:4200/'; do
+            if ! kill -0 "$(cat "$RUNNER_TEMP/spa.pid")" 2>/dev/null; then
+              cat "$RUNNER_TEMP/spa.log"
+              echo "README step 3: the dev server exited before showing http://localhost:4200/"
+              exit 1
+            fi
+            if [ $SECONDS -ge $deadline ]; then
+              cat "$RUNNER_TEMP/spa.log"
+              echo "README step 3: the dev server did not show http://localhost:4200/ within 5 minutes"
+              exit 1
+            fi
+            sleep 2
+          done
+          # The address in the log is not enough: the page and the proxy must answer.
+          curl -sf http://localhost:4200/ | grep -q '<app-root>' \
+            || { echo "README step 3: http://localhost:4200/ does not serve the editor"; exit 1; }
+          curl -sf http://localhost:4200/otlp/status | grep -q '"configured":false' \
+            || { echo "README step 3: the dev server does not forward API calls to port 5168"; exit 1; }
+          echo "README step 3: OK"
+
+      # README step 4 is "open the page and press play three times". Playwright
+      # does that, asserts runs 1 and 2 show failed 0 and run 3 shows failed 1,
+      # and saves the screenshots. Its version is the one the editor's
+      # package-lock.json pins.
+      - name: 'Step 4: install the browser for the scripted reader'
+        run: npx playwright@1.63.0 install --with-deps chromium
+
+      - name: 'Step 4: fire a request from the editor'
+        env:
+          SCREENSHOT_DIR: ${{ runner.temp }}/quickstart-screenshots
+        run: node .github/quickstart/editor.cjs
+
+      # The README's copy-and-paste example, verbatim. It needs only the API
+      # from step 2, so nothing is stood in for.
+      - name: 'Example: drive the API from a script'
+        run: |
+          out=$(
+          BASE=http://localhost:5168
+          ID=$(curl -s -X POST "$BASE/shoebox" | sed -E 's/.*"shoeboxId":"([^"]+)".*/\1/')
+          [ -n "$ID" ] || echo "No shoebox id: is the API from step 2 running on $BASE?"
+          curl -s -X POST "$BASE/run?shoeboxId=$ID" \
+            -H "Content-Type: application/json" \
+            -d '{"diagram":"flowchart LR\n  api[Orders API] -->|broken: wrong table| db[(SQL Server)]","runIndex":1}'
+          echo
+          )
+          echo "$out"
+          echo "$out" | grep -qF '"failedSpanCount":1' \
+            || { echo 'README example: the output has no "failedSpanCount":1'; exit 1; }
+          echo "$out" | grep -qE '"traceId":"[0-9a-f]{32}"' \
+            || { echo 'README example: the output has no "traceId"'; exit 1; }
+          echo "README example: OK"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quickstart-screenshots
+          path: ${{ runner.temp }}/quickstart-screenshots
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          echo '--- API log'; cat "$RUNNER_TEMP/api.log" 2>/dev/null || true
+          echo '--- editor log'; cat "$RUNNER_TEMP/spa.log" 2>/dev/null || true
+
+      # `dotnet run` and `npm start` each start a child process, so stop the
+      # children by name as well as the recorded parents.
+      - name: Stop the API and the editor
+        if: always()
+        run: |
+          for f in api.pid spa.pid; do
+            [ -f "$RUNNER_TEMP/$f" ] && kill "$(cat "$RUNNER_TEMP/$f")" 2>/dev/null || true
+          done
+          pkill -f 'Shoebox.Api' 2>/dev/null || true
+          pkill -f 'ng serve' 2>/dev/null || true
