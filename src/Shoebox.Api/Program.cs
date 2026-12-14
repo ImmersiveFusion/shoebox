@@ -274,7 +274,9 @@ app.MapPost("/shoebox", () => Results.Ok(new { shoeboxId = Guid.NewGuid().ToStri
 // because nothing moves until the user presses fire.
 app.MapPost("/topology/parse", (DiagramRequest request) =>
 {
-    var graph = MermaidParser.Parse(request.Diagram);
+    if (!DiagramLimits.TryParse(request.Diagram, out var graph, out var refusal))
+        return Results.BadRequest(new { error = refusal });
+
     return Results.Ok(new
     {
         pods = graph.Pods.Select(p => new
@@ -312,7 +314,9 @@ app.MapPost("/topology/parse", (DiagramRequest request) =>
 // you know its path, and you know what you broke.
 app.MapPost("/run", (RunRequest request, TopologyRunner runner, HttpRequest http) =>
 {
-    var graph = MermaidParser.Parse(request.Diagram);
+    if (!DiagramLimits.TryParse(request.Diagram, out var graph, out var refusal))
+        return Results.BadRequest(new { error = refusal });
+
     var result = runner.Run(graph, request.RunIndex <= 0 ? 1 : request.RunIndex, http.GetShoeboxId());
     return Results.Ok(result);
 }).WithName("Run");

@@ -221,7 +221,14 @@ public static partial class MermaidParser
         return folded.ToString();
     }
 
-    public static Graph Parse(string diagram)
+    public static Graph Parse(string diagram) => Parse(diagram, int.MaxValue, int.MaxValue);
+
+    /// <summary>
+    /// Parses, but stops with <see cref="DiagramTooLargeException"/> as soon as the graph
+    /// built so far exceeds the limits, so a small diagram that expands into a large graph
+    /// is not parsed to the end first.
+    /// </summary>
+    public static Graph Parse(string diagram, int maxNodes, int maxEdges)
     {
         var pods = new Dictionary<string, Pod>(StringComparer.Ordinal);
         var order = new List<string>();
@@ -232,6 +239,9 @@ public static partial class MermaidParser
 
         foreach (var raw in (diagram ?? string.Empty).Split('\n'))
         {
+            if (pods.Count > maxNodes) throw new DiagramTooLargeException(DiagramLimits.NodeRefusal(pods.Count, maxNodes));
+            if (calls.Count > maxEdges) throw new DiagramTooLargeException(DiagramLimits.EdgeRefusal(calls.Count, maxEdges));
+
             var line = Fold(raw.TrimEnd('\r')).Trim();
             if (line.Length == 0 || line.StartsWith("%%", StringComparison.Ordinal)) continue;
             if (line.StartsWith("flowchart", StringComparison.OrdinalIgnoreCase)
