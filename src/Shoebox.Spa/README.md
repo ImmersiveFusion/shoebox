@@ -3,25 +3,24 @@
 The Shoebox front end: a paste box for Mermaid diagrams that renders the system
 you described, lets you break a call, and fires one request through it.
 
-Angular 22, TypeScript 6, built with the Angular CLI. It is served as static
-files by `Shoebox.Api`, which also owns every endpoint it calls.
+Angular 22, TypeScript 6, built with the Angular CLI. `Shoebox.Api` owns every endpoint it calls.
 
 ## Run it
 
-```
+```bash
 npm ci
 npm start          # dev server on http://localhost:4200, proxied to the API
 ```
 
 The API must be running for fire-one-request to do anything:
 
-```
+```bash
 dotnet run --project ../Shoebox.Api
 ```
 
 ## Build
 
-```
+```bash
 npm run build -- --configuration production
 ```
 
@@ -31,8 +30,9 @@ because the distribution model is somebody clicking a link in a forum thread.
 
 ## Test
 
-```
-npm test           # Karma and Jasmine
+```bash
+npx playwright install chromium   # once: the Mermaid rendering suite runs in headless Chromium
+npm test                          # Vitest
 ```
 
 ## What lives where

@@ -1,4 +1,4 @@
-# Shoebox — how to drive me
+# Shoebox: how to drive me
 
 I am a small system you can break. You describe a system as a Mermaid diagram, you
 break something in it, you fire one request, and real OpenTelemetry comes out the
@@ -19,7 +19,7 @@ is the whole lesson, and it is why every endpoint below is explicit.
 ## Before you paste anything: what leaves your hands
 
 My telemetry goes to a **shared, public** backend that other people can read. Service
-names travel — they are the point of the exercise, they become `service.name` on the
+names travel: they are the point of the exercise, they become `service.name` on the
 spans.
 
 **Do not send me anything proprietary.** If the human you are helping described a real
@@ -34,7 +34,7 @@ me (`GET /otlp/status` will tell you where), and nothing about a run can change 
 
 | Verb | Path | Purpose |
 |---|---|---|
-| POST | `/shoebox` | mint your shoebox id — do this once |
+| POST | `/shoebox` | mint your shoebox id, once |
 | POST | `/share` | turn a diagram into a link a person can click |
 | POST | `/topology/parse` | read a diagram back without emitting anything |
 | POST | `/run?shoeboxId=…` | fire exactly one request through the diagram |
@@ -87,7 +87,7 @@ saying so instead of spans.
 backend.
 
 **A queue needs a far side.** Draw `orders --> q[[Job Queue]]` and stop, and the run
-publishes to a destination nothing receives — the same telemetry a declared phantom
+publishes to a destination nothing receives: the same telemetry a declared phantom
 produces, span for span. A datastore may be the last thing in a diagram; a queue may
 not, because the whole reason to draw a queue is what happens on the other side.
 
@@ -96,8 +96,8 @@ not, because the whole reason to draw a queue is what happens on the other side.
 
 **Replicas are load balanced; separate arrows are fan-out.** `q --> worker[Worker x5]`
 sends one request to *one* worker. Two arrows out of one node call *both*. So "add
-three more instances of the inventory API" is `inv[Inventory API x3]` — one pod at
-three replicas — and not three nodes. Three nodes means something different and the
+three more instances of the inventory API" is `inv[Inventory API x3]`, one pod at
+three replicas, and not three nodes. Three nodes means something different and the
 trace will show it.
 
 **A revision is a redeploy; scaling is not.**
@@ -145,7 +145,7 @@ kept), then the two-node overlap above, then `api[Orders API x2 rev2]` alone (ev
 old pod gone).
 
 **A cycle is fine, and it does not mean what you might fear.** A pub/sub topic drawn
-with arrows going both ways — `accounting --> topic` *and* `topic --> accounting` —
+with arrows going both ways (`accounting --> topic` *and* `topic --> accounting`)
 means the request can arrive back where it started. That is an ordinary architecture
 and I run it. A request never visits the same pod twice on one causal path, the same
 way a real request does not, so the walk ends because it runs out of paths and not
@@ -153,7 +153,7 @@ because it hit a ceiling. Nothing is truncated. `notes` names the edges I declin
 take a second time, and `/topology/parse` returns `cyclicPods` naming the pods on a
 loop.
 
-Two things follow. A service reached by two *different* callers still runs twice —
+Two things follow. A service reached by two *different* callers still runs twice:
 those are two paths, not a repeat, so a shared database appearing three times in one
 trace is correct and not a bug. And if the loop is the thing you actually wanted to
 model, the two directions through a topic are almost always two different events:
@@ -164,7 +164,7 @@ at.
 **Broken and phantom are not the same thing, and the difference is the lesson.**
 `broken` leaves a span with an error on it, which is evidence. `phantom` leaves
 nothing at all: no span from that service, no span naming it, nothing downstream of
-it, and every span in the trace is green. It is a dead consumer — drawn, believed in,
+it, and every span in the trace is green. It is a dead consumer: drawn, believed in,
 never run. Harder to spot, which is why it is worth teaching separately.
 
 I am deliberately forgiving. A line I do not understand becomes a note and the run
@@ -184,8 +184,8 @@ a --> b --> c      (a chain is every edge in it, not one)
 Two of them involve a judgement, and I tell you when I make one:
 
 **`a --- b` has no arrowhead**, so it does not say who calls whom. I read it left to
-right and put a note in `notes` saying I did. Half the time that is wrong — a service
-calls its key vault, the key vault does not call it — so draw the arrow if you know
+right and put a note in `notes` saying I did. Half the time that is wrong (a service
+calls its key vault, the key vault does not call it), so draw the arrow if you know
 the direction, and read the note if you did not.
 
 **An edge pointing at a `subgraph`** points at a box rather than at anything that can
@@ -195,7 +195,7 @@ Point it at a node inside the group instead.
 ### What I still do not model
 
 `subgraph` / `end` / `direction` / `style` / `linkStyle` / `click` are for a renderer.
-They are skipped in silence — not reported as unreadable, because they are perfectly
+They are skipped in silence, not reported as unreadable, because they are perfectly
 readable, they just have no counterpart in a trace. The nodes declared inside a
 subgraph are read normally. One note tells you grouping was dropped.
 
@@ -208,7 +208,7 @@ That last sentence used to be much longer. A real Azure reference architecture, 
 unedited, came through as 6 of its 11 edges with 18 lines ignored, because chains,
 dotted arrows and undirected links were all dropped and nothing errored. It now reads
 12 of 12. If you are working against an older deployment and see a wall of "line not
-understood", that is why — flatten the chains and use `-->`.
+understood", that is why: flatten the chains and use `-->`.
 
 ### Still worth doing: parse before you fire
 
@@ -217,19 +217,19 @@ understood", that is why — flatten the chains and use `-->`.
 - **`notes` is empty.** Anything in there is something I did not read the way you
   wrote it.
 - **`entry` is the node you meant.** It is the first pod nothing calls, in document
-  order — inside a pile of declarations that is rarely your front door. Declare the
+  order, and inside a pile of declarations that is rarely your front door. Declare the
   entry node first.
 - **`pods` count and `serviceName` values** match what you intended, since the label
   becomes the service name and gets slugified.
 - **`cyclicPods` is empty, or you meant it.** Non-empty names the pods a request can
-  return to. The run is still safe and still complete — but a cycle is very often a
+  return to. The run is still safe and still complete, but a cycle is very often a
   misread picture rather than a drawn one, so check it is really there before firing.
   A stock Azure pub/sub diagram read as bidirectional at the topic is the usual way
   this happens: the topic fans out one way, and only the publisher publishes.
 
 And reduce before you send. I am a shoebox, not a datacentre: a 40-node reference
 architecture parses now, but the lesson is one request's journey. Take the path that
-matters — five to ten nodes, the hop you want to break — and draw that. If a human
+matters (five to ten nodes, the hop you want to break) and draw that. If a human
 hands you an enterprise diagram, say which slice you are modelling rather than
 silently firing all of it.
 
@@ -260,8 +260,8 @@ POST /run?shoeboxId=1676820325a4497796d0293c2078d205
 ```
 
 `runIndex` is the run number, and it is **not decoration**. Replica selection is
-deterministic round robin on it — run 1 hits instance 1, run 2 hits instance 2, and
-so on — never random, so a link is a runnable repro rather than a coin flip. That
+deterministic round robin on it (run 1 hits instance 1, run 2 hits instance 2, and
+so on), never random, so a link is a runnable repro rather than a coin flip. That
 means: to see what `broken on #3` of five actually does, fire five times with
 `runIndex` 1..5 and watch it fail once. Sending `1` every time shows you instance 1
 every time. A missing or non-positive `runIndex` is treated as 1.
@@ -279,20 +279,20 @@ every time. A missing or non-positive `runIndex` is treated as 1.
  "notTaken":[]}
 ```
 
-- `traceId` — hand this to the human, or to whatever backend you can query. It is how
+- `traceId`: hand this to the human, or to whatever backend you can query. It is how
   they find this exact run.
-- `hops` — every edge the request crossed, in the order it crossed it. This is the
+- `hops`: every edge the request crossed, in the order it crossed it. This is the
   authoritative path: I chose which replica served and which calls failed, so anything
   you derived from the diagram yourself could describe a run that did not happen.
-- `notTaken` — edges that are in the diagram and were crossed **nowhere** in this run,
+- `notTaken`: edges that are in the diagram and were crossed **nowhere** in this run,
   with a reason, as `{from, to, reason}` on pod ids so a renderer can key onto the
   nodes it already drew. Usually empty, including for most diagrams with a cycle in
   them: declining is per path, so an arrow refused on one path is normally crossed on
-  another. Non-empty means part of what somebody drew genuinely did not run — say so.
-- `servedBy` — which instance served each step.
-- `notes` — things only a run can tell you, including unconsumed queues and phantoms.
+  another. Non-empty means part of what somebody drew genuinely did not run, so say so.
+- `servedBy`: which instance served each step.
+- `notes`: things only a run can tell you, including unconsumed queues and phantoms.
   **Read these out.** They are usually the most useful sentence in the response.
-- `spanCount` / `failedSpanCount` — a zero `spanCount` with sensible-looking hops means
+- `spanCount` / `failedSpanCount`: a zero `spanCount` with sensible-looking hops means
   something is wrong on my side, not yours.
 
 ## Handing a diagram to a human
@@ -309,7 +309,7 @@ carry the same `shoebox.id` as yours and one filter in the backend finds both. D
 the `?shoeboxId=` and they get a fresh shoebox and a different id, which is the thing
 that makes a shared repro impossible to follow.
 
-Raw deflate, then base64url (`+`→`-`, `/`→`_`, no padding), in the URL **fragment** —
+Raw deflate, then base64url (`+`→`-`, `/`→`_`, no padding), in the URL **fragment**,
 never the query string. That is a privacy decision: a fragment never leaves the
 browser, so real service names stay out of server logs, CDN logs and `Referer`
 headers. Keep it under about 8000 characters or mail clients will truncate it.
@@ -344,7 +344,7 @@ GET /otlp/status
 → {"configured":true,"endpoint":"https://otlp.deepcube.ai/", …}
 ```
 
-`configured: false` means runs still execute but go nowhere — say so rather than
+`configured: false` means runs still execute but go nowhere. Say so rather than
 letting someone hunt for traces that were never exported. `configured: true` does not
 mean the backend accepted anything: export is best effort and a run will not fail
 because the far end refused it. Check for the trace id.
@@ -359,7 +359,7 @@ consumer never got; with two consumers on one queue, compare per group.
 ## Rules for you specifically
 
 1. **Hold the diagram as state and mutate it.** Keep the current diagram in a
-   variable, a file, or a structured object — anywhere but your own recollection of
+   variable, a file, or a structured object: anywhere but your own recollection of
    the conversation. When someone says "break the call from the gateway to the orders
    API", change that one edge and re-render. Regenerating the whole diagram from
    memory each turn is how services quietly go missing and how one requested edit
@@ -370,7 +370,7 @@ consumer never got; with two consumers on one queue, compare per group.
    noticed, and it is the one that costs trust.
 3. **One run per instruction.** I am a teaching tool, not a load generator. Fire
    because a human asked, or because you are deliberately walking `runIndex` through
-   the replicas. Do not loop. See the pacing below — it is enforced, not advisory.
+   the replicas. Do not loop. See the pacing below: it is enforced, not advisory.
 4. **Report my `notes` and my `hops`, not your expectations.** If the run says
    nothing failed and you expected a failure, the diagram is the thing to look at.
 5. **Rename before you paste.** See the top of this file. You are usually the one
@@ -399,7 +399,7 @@ mint costs nothing and is limited only because it is the way around the run limi
 
 Minting a fresh shoebox to reset the count buys you one more allowance and then stops
 working: the per-source limit holds the same twelve a minute and counts every shoebox
-from your address together, and minting is itself limited. Measured, not asserted —
+from your address together, and minting is itself limited. Measured, not asserted:
 five runs, then five more on a fresh shoebox, then 429 either way. Keep one shoebox;
 you also lose the ability to find your own traces if you scatter them across ids.
 
@@ -413,7 +413,7 @@ the numbers:
 ```
 
 Wait the stated time. Do not retry immediately, do not fan out across addresses, and
-do not mint a new shoebox to reset the clock — none of it works, and all of it looks
+do not mint a new shoebox to reset the clock. None of it works, and all of it looks
 exactly like the thing the limit is for. If you need to iterate quickly on a diagram,
 `/topology/parse` is generous and emits nothing: get the shape right there, then fire
 once.
