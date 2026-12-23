@@ -129,6 +129,10 @@ default launch profile (`src/Shoebox.Api/Properties/launchSettings.json`).
 `runIndex` picks the replica by round robin; a value of 0 or less is treated as 1.
 `failedSpanCount` counts failed edges, not red spans.
 
+`/run` and `/topology/parse` return `400` with a JSON body `{"error": "..."}` when a diagram
+is over a size, node or edge limit (see [Limits](#limits)). The message names the limit that
+was exceeded.
+
 In the `Development` environment the API also serves Swagger UI at `/swagger`.
 
 ## Configuration
@@ -171,6 +175,9 @@ it is; over http/protobuf the path becomes `/v1/metrics`.
 | Call depth per run | 32 |
 | Pod positions checked for unique names | 256 |
 | Share link length before a warning | about 8,000 characters |
+| Diagram size accepted by `/run` and `/topology/parse` | 16 KB of UTF-8 (16,384 bytes) |
+| Nodes in a diagram accepted by `/run` and `/topology/parse` | 100 |
+| Edges in a diagram accepted by `/run` and `/topology/parse` | 300 |
 
 ### Rate limits
 
